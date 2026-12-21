@@ -45,7 +45,7 @@ Existing production databases already have the schema from years of manual scrip
 
 #### Repeatable migrations (`R__sample_data.sql`)
 
-Dev-environment seed data is stored in a repeatable migration (`R__` prefix). Flyway re-applies it whenever its checksum changes. The production Docker image excludes all `R__` files via a `COPY migration/V*.sql` glob in the Dockerfile, so  seed data never reaches production.
+Dev-environment seed data is stored in a repeatable migration (`R__` prefix). Flyway re-applies it whenever its checksum changes. It lives in its own folder, `resources/db/sample-data/`, which Docker Compose loads by default and can leave out with `FLYWAY_LOCATIONS`. The production Docker image copies only `migration/V*.sql`, so seed data never reaches production.
 
 ### Deployment integration
 

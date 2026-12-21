@@ -1,5 +1,16 @@
 FROM python:3.12-alpine
 
+# Trust any extra CA certificates in services/resources/ca/*.crt, for example the private CA that
+# signed the database's SSL certificate (see PG_DB_SSL). Skipped if there are none.
+COPY resources/ca/ /tmp/ca/
+RUN apk add --no-cache ca-certificates && \
+    if ls /tmp/ca/*.crt >/dev/null 2>&1; then \
+        cp /tmp/ca/*.crt /usr/local/share/ca-certificates/ && update-ca-certificates; \
+    else \
+        echo "No CA certs in resources/ca, skipping"; \
+    fi \
+    && rm -rf /tmp/ca
+
 WORKDIR /home
 
 COPY addons/images/obu_ota_server/requirements.txt .

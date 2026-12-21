@@ -78,6 +78,19 @@ For more details on running the CV-Manager through Docker, see the [Getting Star
 
 The current version and release history of the JPO CV Manager: [Release Notes](docs/Release_notes.md)
 
+### Upgrading an Existing Deployment
+
+The database tables can now live in a schema other than `public` (see `DB_SCHEMA` under [Environment Variables](#environment-variables)). To support that, the
+Flyway migrations V1–V5 were edited, so an existing database needs a one-time `flyway repair` before Flyway will start. Run
+`resources/db/upgrade-configurable-schema.sh` once to do it. See
+[Upgrading an existing database to configurable schemas](resources/db/README.md#upgrading-an-existing-database-to-configurable-schemas).
+
+The dev sample data moved to `resources/db/sample-data/` and can now be turned off. The sample data script also changed, so Flyway will run it again on
+the next start unless you set `FLYWAY_LOCATIONS=filesystem:/flyway/sql`. Do that on any database that isn't a dev machine.
+
+Keycloak's tables now go in the PG_DB_NAME database instead of always `postgres`. If you use the bundled database and set PG_DB_NAME to something
+other than `postgres`, set `KC_DB_NAME=postgres` to keep using your existing Keycloak data.
+
 ## Architecture Decision Records
 
 Significant technical decisions are recorded as [Architecture Decision Records (ADRs)](https://adr.github.io/) in [`docs/adr/`](docs/adr/). Each ADR captures the context, the decision made, the alternatives considered, and the consequences, providing a durable record of *why* the system is built the way it is.
@@ -347,6 +360,13 @@ In addition to the groups defined in the table below, each service may also be a
 | firmware_manager_upgrade_runner    | ❌    | ❌     | ❌           | ❌              | ✅     | ❌      |
 | jpo_ota_backend                    | ❌    | ❌     | ❌           | ❌              | ❌     | ✅      |
 | jpo_ota_nginx                      | ❌    | ❌     | ❌           | ❌              | ❌     | ✅      |
+| cvmanager_nginx_proxy              | ❌    | ❌     | ❌           | ❌              | ❌     | ❌      |
+
+`flyway` runs the database migrations and starts with `basic`, `cvmanager_postgres` or `cvmanager_api`. The API waits for it to finish.
+
+To use an external database, leave out `basic` (it also starts `cvmanager_postgres`) and list the services instead, for example `COMPOSE_PROFILES=cvmanager_api,cvmanager_keycloak,webapp`. Then set `DB_HOST` and `DB_PORT` as described in [PostgreSQL Variables](#environment-variables).
+
+`cvmanager_nginx_proxy` does not start with any of the profile groups above. To start it, add `cvmanager_nginx_proxy` to `COMPOSE_PROFILES`. See [HTTPS with the Nginx Proxy](#https-with-the-nginx-proxy).
 
 ##### Note on JPO-Utils Profiles
 
@@ -428,9 +448,14 @@ Note that it is recommended to work with the Python API from a [virtual environm
 
 <b>PostgreSQL Variables</b>
 
-- PG_DB_HOST: The database host, must include the port (normally hostname:5432). Defaults to DOCKER_HOST_IP:5432 but can be configured to a separate endpoint.
+- DB_HOST: The database hostname, without the port. Defaults to the `cvmanager_postgres` container. Flyway and Keycloak always connect using DB_HOST and DB_PORT.
+- DB_PORT: The database port. Defaults to 5432.
+- PG_DB_HOST: The database host, must include the port (normally hostname:5432). Used by the API and the other services. If it is not set, they use DB_HOST:DB_PORT. When using an external database, set DB_HOST and DB_PORT, and either leave PG_DB_HOST blank or point it at the same database.
 - PG_DB_USER: The database user that will be used to authenticate the cloud function when it queries the database.
 - PG_DB_PASS: The database user's password that will be used to authenticate the cloud function.
+- PG_DB_SSL: Set to `true` to make the API and the Python add-ons connect to PostgreSQL over SSL. They check the server's certificate, so it must be signed by a CA the containers trust. If it's signed by a private CA, put that CA's certificate (PEM format, `.crt` extension) in `services/resources/ca/` and rebuild the images; the Python Dockerfiles add every `.crt` in that folder to the trusted CAs. Defaults to `false`. The Java services (Keycloak, Flyway, the intersection API, rsu-status-monitor) use the PostgreSQL JDBC driver, which tries SSL by default.
+- FLYWAY_LOCATIONS: Where the `flyway` service looks for migrations. Defaults to `filesystem:/flyway/sql,filesystem:/flyway/sample-data`, which also loads the dev sample data in `resources/db/sample-data/`. Set it to `filesystem:/flyway/sql` for any database that isn't a dev machine, so the sample data is never loaded.
+- DB_SCHEMA: The schema that holds the CV Manager tables. Defaults to `public`. Flyway creates the tables in this schema, and every service that reads them (the API, add-ons, Keycloak's user provider, the intersection API, rsu-info-bridge and rsu-status-monitor) looks for them there. Keycloak's own tables stay in the separate `keycloak` schema. The services also keep `public` in their search path, so PostGIS works when it's installed in `public` (the default) or in DB_SCHEMA.
 - INSTANCE_CONNECTION_NAME: The connection name for the Cloud SQL instance. (project-id:region:name)
 
 <b>MongoDB Variables</b>
@@ -454,12 +479,16 @@ git config --global core.autocrlf false
 - KEYCLOAK_ADMIN: Admin username for Keycloak configuration.
 - KEYCLOAK_ADMIN_PASSWORD: Admin password for Keycloak configuration.
 - KEYCLOAK_ENDPOINT: Keycloak base URL to send requests to. Reference the sample.env for the URL formatting.
+- KEYCLOAK_INTERNAL_ENDPOINT: Optional. The Keycloak address that the cvmanager_api and intersection_api containers use. If blank, they use KEYCLOAK_ENDPOINT. Set it to `http://cvmanager_keycloak:8080` when KEYCLOAK_ENDPOINT doesn't work from inside Docker, for example when using the [nginx HTTPS proxy](#https-with-the-nginx-proxy).
 - KEYCLOAK_REALM: Keycloak Realm name.
 - KEYCLOAK_GUI_CLIENT_ID: Keycloak GUI client name (unauthorized client)
 - KEYCLOAK_API_CLIENT_ID: Keycloak API client name.
 - KEYCLOAK_API_CLIENT_SECRET_KEY: Keycloak API secret for the given client name.
 - KEYCLOAK_LOGIN_THEME_NAME: Name of the jar file to use as the theme provider in Keycloak. For generating a custom theme reference the [Keycloakify](https://github.com/CDOT-CV/keycloakify-starter) Github
 - KC_LOG_LEVEL: The level of which the Keycloak instance will log. (ALL, DEBUG, ERROR, FATAL, INFO, OFF, TRACE, and WARN)
+- KC_DB_NAME: Optional. The database that holds Keycloak's own tables. Defaults to PG_DB_NAME. Keycloak's user provider always reads the CV Manager tables from PG_DB_NAME.
+- KC_DB_SCHEMA: Optional. The schema for Keycloak's own tables. Defaults to `keycloak`, which the V1 migration creates on new installs. If you use a different schema, create it in the database before starting Keycloak.
+- PG_DB_KEYCLOAK_USER / PG_DB_KEYCLOAK_PASS: Optional. A separate database login for Keycloak. If blank, Keycloak uses PG_DB_USER and PG_DB_PASS. Keycloak's user provider also uses this login to read and update the CV Manager users tables in DB_SCHEMA, so it needs access to those tables as well as to KC_DB_SCHEMA.
 - GOOGLE_CLIENT_ID: GCP OAuth2.0 client ID for SSO Authentication within keycloak.
 - GOOGLE_CLIENT_SECRET: GCP OAuth2.0 client secret for SSO Authentication within keycloak.
 
@@ -496,6 +525,7 @@ docker compose up --build -d cvmanager_webapp
 
 3. The Keycloak Hostname needs to be accessible from docker and a browser
    Keycloak needs to be accessible other docker containers (cvmanager_api, intersection_api) as well as the webapp (running in a browser). This means that using "localhost" will not work (not accessible from other docker containers), and using "", the docker container network name, will not work either (not accessible in the browser since it is outside of the docker network). This is why the suggested approach is to set your docker host IP address as your keycloak hostname. Keycloak will redirect any incomming connection to the hostname, therefore you cannot set the hostname to "localhost" and have docker services access it at cvmanager_keycloak:8080.
+   Exception: if you use the [nginx HTTPS proxy](#https-with-the-nginx-proxy), the browser's Keycloak address won't work from inside Docker. Set `KEYCLOAK_INTERNAL_ENDPOINT=http://cvmanager_keycloak:8080` so the containers reach Keycloak directly.
 4. The Keycloak volume must be cleared if crucial parameters are changed
    If the keycloak admin user credentials, client id(s), client secret, or webapp endpoint are changed by environment variable, those changes will not be reflected in keycloak unless the volume is cleared and re-built. This can be done by:
 
@@ -503,6 +533,55 @@ docker compose up --build -d cvmanager_webapp
 docker compose down -v
 docker compose up -d
 ```
+
+### HTTPS with the Nginx Proxy
+
+The `cvmanager_nginx_proxy` service lets you use the CV Manager over HTTPS. Your browser connects to nginx over HTTPS, and nginx passes each request on to the webapp, Keycloak, or the CV Manager API. The service is off by default.
+
+nginx uses two ports on your machine:
+
+- **8444** for HTTPS. This is the address you open in the browser.
+- **80** for plain HTTP. It only redirects visitors to the HTTPS port.
+
+To use different ports, set `NGINX_HTTPS_PORT` and `NGINX_HTTP_PORT` in `.env`. If you change the HTTPS port, use the new port in every address in step 3.
+
+To set it up:
+
+1. Add a certificate and its private key at these paths:
+   - `resources/nginx/ssl/certs/server.crt`
+   - `resources/nginx/ssl/private/server.key`
+
+   Git ignores these files, so they are never committed. For local testing, you can create a self-signed certificate:
+
+   ```sh
+   mkdir -p resources/nginx/ssl/certs resources/nginx/ssl/private
+   openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+     -keyout resources/nginx/ssl/private/server.key \
+     -out resources/nginx/ssl/certs/server.crt \
+     -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+   ```
+
+   Your browser will warn about a self-signed certificate unless you tell your computer to trust it.
+
+2. Add `cvmanager_nginx_proxy` to `COMPOSE_PROFILES` in `.env`, for example `COMPOSE_PROFILES=basic,webapp,cvmanager_nginx_proxy`.
+3. Set these values in `.env`:
+
+   ```sh
+   WEBAPP_DOMAIN=localhost
+   WEBAPP_ENDPOINT=https://localhost:8444
+   API_ENDPOINT=https://localhost:8444
+   KEYCLOAK_ENDPOINT=https://localhost:8444
+   KEYCLOAK_INTERNAL_ENDPOINT=http://cvmanager_keycloak:8080
+   ```
+
+   The first four are the addresses the browser uses, and they all point at nginx. `KEYCLOAK_INTERNAL_ENDPOINT` is for the API containers. They can't use `https://localhost:8444`, because inside a container `localhost` means the container itself, not your computer. Instead, they talk to Keycloak directly over the Docker network.
+
+4. Rebuild and start everything: `docker compose up --build -d`. The webapp must be rebuilt because these addresses are built into it.
+5. Allow the HTTPS address in Keycloak:
+   - **New Keycloak data:** nothing to do. Keycloak picks up `WEBAPP_ENDPOINT` the first time it starts.
+   - **Existing Keycloak data:** open `https://localhost:8444/admin` and switch to the `cvmanager` realm. Go to **Clients → cvmanager-gui**, add `https://localhost:8444/*` under **Valid redirect URIs** and `https://localhost:8444` under **Web origins**, and save. Alternatively, reset Keycloak's data as described in [CV Manager Common Issues](#cv-manager-common-issues).
+
+**Limitation:** the intersection API does not go through nginx. If intersection features are on, the browser still calls it directly at `CVIZ_API_SERVER_URL` over plain HTTP. Browsers block plain HTTP requests from an HTTPS page, so intersection pages may not load.
 
 ### SMTP Email Testing
 

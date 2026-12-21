@@ -1,4 +1,5 @@
 import sqlalchemy
+from sqlalchemy import event
 import logging
 from common import common_environment
 
@@ -23,6 +24,10 @@ db = None
 def init_tcp_connection_engine(db_user, db_pass, db_name, db_hostname, db_port):
     logging.info("Creating DB pool")
     logging.debug(f"{db_user},{db_name},{db_hostname},{db_port}")
+    # ssl_context=True makes pg8000 use SSL with certificate and hostname checks.
+    ssl_args = (
+        {"connect_args": {"ssl_context": True}} if common_environment.PG_DB_SSL else {}
+    )
     pool = sqlalchemy.create_engine(
         # Equivalent URL:
         # postgresql+pg8000://<db_user>:<db_pass>@<db_host>:<db_port>/<db_name>
@@ -35,6 +40,7 @@ def init_tcp_connection_engine(db_user, db_pass, db_name, db_hostname, db_port):
             database=db_name,  # e.g. "my-database-name"
         ),
         **db_config,
+        **ssl_args,
     )
     # pool.dialect.description_encoding = None
     logging.info("DB pool created!")
@@ -59,6 +65,17 @@ def init_socket_connection_engine(db_user, db_pass, db_name, unix_query):
     return pool
 
 
+def _set_search_path(pool, schema):
+    @event.listens_for(pool, "connect")
+    def _on_connect(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        # Keep public as a fallback so PostGIS types and functions (installed in public by
+        # default) still resolve when the CV Manager tables live in another schema.
+        cursor.execute(f'SET search_path TO "{schema}", public')
+        cursor.close()
+        dbapi_connection.commit()
+
+
 def init_connection_engine():
     db_user = common_environment.PG_DB_USER
     db_pass = common_environment.PG_DB_PASS
@@ -68,16 +85,18 @@ def init_connection_engine():
         unix_query = {
             "unix_sock": f"/cloudsql/{common_environment.INSTANCE_CONNECTION_NAME}/.s.PGSQL.5432"
         }
-        return init_socket_connection_engine(db_user, db_pass, db_name, unix_query)
+        pool = init_socket_connection_engine(db_user, db_pass, db_name, unix_query)
     else:
         logging.debug("Using tcp connection")
         db_host = common_environment.PG_DB_HOST
         # Extract host and port from db_host
         host_args = db_host.split(":")
         db_hostname, db_port = host_args[0], int(host_args[1])
-        return init_tcp_connection_engine(
+        pool = init_tcp_connection_engine(
             db_user, db_pass, db_name, db_hostname, db_port
         )
+    _set_search_path(pool, common_environment.PG_DB_SCHEMA)
+    return pool
 
 
 def query_db(query_string, params=None):

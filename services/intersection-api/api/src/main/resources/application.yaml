@@ -64,9 +64,13 @@ spring:
       detection-strategy: annotated
   # Postgres Configuration
   datasource:
-    url: ${POSTGRES_SERVER_URL:jdbc:postgresql://cvmanager_postgres:5432}/postgres
+    url: ${POSTGRES_SERVER_URL:jdbc:postgresql://cvmanager_postgres:5432}/${PG_DB_NAME:postgres}
     username: ${PG_DB_USER:postgres}
     password: ${PG_DB_PASS}
+    hikari:
+      # Set the schema with SQL after connecting. currentSchema in the URL is sent as a startup parameter,
+      # which connection poolers such as PgBouncer reject. public stays in the path for PostGIS.
+      connection-init-sql: 'SET search_path TO "${PG_DB_SCHEMA:public}", public'
   jpa:
     database: postgresql
   ### Spring Mail Settings (If using emailBroker SMTP)

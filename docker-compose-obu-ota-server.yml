@@ -21,10 +21,12 @@ services:
       OTA_USERNAME: ${OTA_USERNAME:-admin}
       OTA_PASSWORD: ${OTA_PASSWORD:-admin}
 
-      PG_DB_HOST: ${PG_DB_HOST:-cvmanager_postgres}
+      PG_DB_HOST: ${PG_DB_HOST:-${DB_HOST:-cvmanager_postgres}:${DB_PORT:-5432}}
       PG_DB_USER: ${PG_DB_USER:-postgres}
       PG_DB_PASS: ${PG_DB_PASS:-postgres}
       PG_DB_NAME: ${PG_DB_NAME:-postgres}
+      PG_DB_SCHEMA: ${DB_SCHEMA:-public}
+      PG_DB_SSL: ${PG_DB_SSL:-false}
 
       MAX_COUNT: ${MAX_COUNT:-10}
       NGINX_ENCRYPTION: ${NGINX_ENCRYPTION:-plain}

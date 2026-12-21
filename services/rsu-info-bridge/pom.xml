@@ -122,6 +122,10 @@
                 <directory>../../resources/db/migration</directory>
                 <targetPath>db/migration</targetPath>
             </testResource>
+            <testResource>
+                <directory>../../resources/db/sample-data</directory>
+                <targetPath>db/sample-data</targetPath>
+            </testResource>
         </testResources>
         <plugins>
             <plugin>

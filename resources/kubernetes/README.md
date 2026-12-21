@@ -14,7 +14,7 @@ The environment variables must be set according to the README documentation for 
 
 Schema initialization and migrations are managed by Flyway via `cv-manager-flyway.yaml`. This replaces the old `pg-init-tables` ConfigMap approach, which only ran on a fresh (empty) database and contained a stale schema missing many tables.
 
-The Flyway Job uses a custom Docker image built from `resources/db/Dockerfile`. This image bundles the versioned migration SQL files directly — `R__sample_data.sql` is excluded because the Dockerfile copies only `V*.sql` files.
+The Flyway Job uses a custom Docker image built from `resources/db/Dockerfile`. This image bundles the versioned migration SQL files directly — the dev sample data (`resources/db/sample-data/R__sample_data.sql`) is not included.
 
 **Building and pushing the image:**
 

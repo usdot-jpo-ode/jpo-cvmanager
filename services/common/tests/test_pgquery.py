@@ -46,6 +46,31 @@ def test_init_tcp_connection_engine():
     sqlalchemy.create_engine.assert_called_once_with("my_url", **my_db_config)
 
 
+# test that init_tcp_connection_engine turns on SSL when PG_DB_SSL is true
+@patch(
+    "common.pgquery.db_config",
+    new={"pool_size": 5, "max_overflow": 2, "pool_timeout": 30, "pool_recycle": 1800},
+)
+@patch("common.pgquery.common_environment.PG_DB_SSL", new=True)
+def test_init_tcp_connection_engine_ssl():
+    sqlalchemy.create_engine = MagicMock(return_value="my_engine")
+    sqlalchemy.engine.url.URL.create = MagicMock(return_value="my_url")
+
+    engine_pool = pgquery.init_tcp_connection_engine(
+        "user", "pass", "my_database", "my_hostname", 3000
+    )
+
+    assert engine_pool == "my_engine"
+    sqlalchemy.create_engine.assert_called_once_with(
+        "my_url",
+        pool_size=5,
+        max_overflow=2,
+        pool_timeout=30,
+        pool_recycle=1800,
+        connect_args={"ssl_context": True},
+    )
+
+
 # test that init_socket_connection_engine is calling sqlalchemy.create_engine with expected arguments
 @patch(
     "common.pgquery.db_config",
@@ -96,7 +121,8 @@ def test_init_socket_connection_engine():
 @patch("common.common_environment.PG_DB_PASS", "pass")
 @patch("common.common_environment.PG_DB_NAME", "my_database")
 @patch("common.common_environment.PG_DB_HOST", "my_hostname:3000")
-def test_init_connection_engine_target_tcp():
+@patch("common.pgquery.event.listens_for", return_value=lambda fn: fn)
+def test_init_connection_engine_target_tcp(mock_listens_for):
     # mock return values for function dependencies
     pgquery.init_tcp_connection_engine = MagicMock(return_value="my_engine1")
     pgquery.init_socket_connection_engine = MagicMock(return_value="my_engine2")
@@ -137,7 +163,8 @@ def test_init_connection_engine_target_tcp():
     "common.common_environment.INSTANCE_CONNECTION_NAME",
     "myproject:us-central1:myinstance",
 )
-def test_init_connection_engine_target_socket():
+@patch("common.pgquery.event.listens_for", return_value=lambda fn: fn)
+def test_init_connection_engine_target_socket(mock_listens_for):
     # mock return values for function dependencies
     pgquery.init_tcp_connection_engine = MagicMock(return_value="my_engine1")
     pgquery.init_socket_connection_engine = MagicMock(return_value="my_engine2")

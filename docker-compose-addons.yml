@@ -20,10 +20,12 @@ services:
 
       PROJECT_ID: ${GCP_PROJECT_ID:-}
 
-      PG_DB_HOST: ${PG_DB_HOST:-cvmanager_postgres:5432}
+      PG_DB_HOST: ${PG_DB_HOST:-${DB_HOST:-cvmanager_postgres}:${DB_PORT:-5432}}
       PG_DB_NAME: ${PG_DB_NAME:-postgres}
       PG_DB_USER: ${PG_DB_USER:-postgres}
       PG_DB_PASS: ${PG_DB_PASS:-postgres}
+      PG_DB_SCHEMA: ${DB_SCHEMA:-public}
+      PG_DB_SSL: ${PG_DB_SSL:-false}
 
       DESTINATION_DB: ${COUNT_DESTINATION_DB:-MONGODB}
 
@@ -62,10 +64,12 @@ services:
 
       STALE_PERIOD: ${STALE_PERIOD:-24}
 
-      PG_DB_HOST: ${PG_DB_HOST:-cvmanager_postgres:5432}
+      PG_DB_HOST: ${PG_DB_HOST:-${DB_HOST:-cvmanager_postgres}:${DB_PORT:-5432}}
       PG_DB_NAME: ${PG_DB_NAME:-postgres}
       PG_DB_USER: ${PG_DB_USER:-postgres}
       PG_DB_PASS: ${PG_DB_PASS:-postgres}
+      PG_DB_SCHEMA: ${DB_SCHEMA:-public}
+      PG_DB_SSL: ${PG_DB_SSL:-false}
 
       LOGGING_LEVEL: ${RSU_STATUS_LOGGING_LEVEL:-}
     logging:
@@ -96,10 +100,12 @@ services:
       ISS_SCMS_VEHICLE_REST_ENDPOINT: ${ISS_SCMS_VEHICLE_REST_ENDPOINT:-}
       ISS_KEY_TABLE_NAME: ${ISS_KEY_TABLE_NAME:-}
 
-      PG_DB_HOST: ${PG_DB_HOST:-cvmanager_postgres:5432}
+      PG_DB_HOST: ${PG_DB_HOST:-${DB_HOST:-cvmanager_postgres}:${DB_PORT:-5432}}
       PG_DB_NAME: ${PG_DB_NAME:-postgres}
       PG_DB_USER: ${PG_DB_USER:-postgres}
       PG_DB_PASS: ${PG_DB_PASS:-postgres}
+      PG_DB_SCHEMA: ${DB_SCHEMA:-public}
+      PG_DB_SSL: ${PG_DB_SSL:-false}
 
       PROJECT_ID: ${GCP_PROJECT_ID:-}
       GOOGLE_APPLICATION_CREDENTIALS: /home/gcp_key.json
@@ -125,10 +131,12 @@ services:
     ports:
       - '8091:8080'
     environment:
-      PG_DB_HOST: ${PG_DB_HOST:-cvmanager_postgres:5432}
+      PG_DB_HOST: ${PG_DB_HOST:-${DB_HOST:-cvmanager_postgres}:${DB_PORT:-5432}}
       PG_DB_NAME: ${PG_DB_NAME:-postgres}
       PG_DB_USER: ${PG_DB_USER:-postgres}
       PG_DB_PASS: ${PG_DB_PASS:-postgres}
+      PG_DB_SCHEMA: ${DB_SCHEMA:-public}
+      PG_DB_SSL: ${PG_DB_SSL:-false}
 
       UPGRADE_RUNNER_ENDPOINT: ${FIRMWARE_MANAGER_UPGRADE_RUNNER_ENDPOINT:-http://firmware_manager_upgrade_runner:8080}
 

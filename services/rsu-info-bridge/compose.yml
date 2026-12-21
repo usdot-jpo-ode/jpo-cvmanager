@@ -13,4 +13,7 @@ services:
     profiles:
       - rsu-info-bridge
     depends_on:
-      - cvmanager_postgres
+      # Optional, so the service can use an external database without cvmanager_postgres.
+      cvmanager_postgres:
+        required: false
+        condition: service_healthy

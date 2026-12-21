@@ -11,3 +11,7 @@ local_blob_storage
 services/coverage.xml
 .idea/**
 **/*.iml
+
+# Extra CA certificates to trust in the Python images (see services/resources/ca). Keep only the folder.
+services/resources/ca/*
+!services/resources/ca/.gitkeep

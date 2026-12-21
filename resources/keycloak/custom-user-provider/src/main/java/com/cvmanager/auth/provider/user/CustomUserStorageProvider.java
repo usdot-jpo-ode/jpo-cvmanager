@@ -68,13 +68,13 @@ public class CustomUserStorageProvider implements UserStorageProvider,
                     org.name AS org_name,
                     roles.name AS role
                 FROM
-                    public.users
+                    users
                 LEFT JOIN
-                    public.user_organization AS uo ON uo.user_id = users.user_id
+                    user_organization AS uo ON uo.user_id = users.user_id
                 LEFT JOIN
-                    public.organizations AS org ON org.organization_id = uo.organization_id
+                    organizations AS org ON org.organization_id = uo.organization_id
                 LEFT JOIN
-                    public.roles ON roles.role_id = uo.role_id
+                    roles ON roles.role_id = uo.role_id
             ) AS subquery
              %s
             GROUP BY
@@ -184,7 +184,7 @@ public class CustomUserStorageProvider implements UserStorageProvider,
         log.debug("getUsersCount: realm={}", realm.getName());
         try (Connection c = getConnection(this.model)) {
             Statement st = c.createStatement();
-            st.execute("select count(*) from public.users");
+            st.execute("select count(*) from users");
             log.debug("getUsersCount: st={}", st);
             ResultSet rs = st.getResultSet();
             rs.next();
@@ -273,7 +273,7 @@ public class CustomUserStorageProvider implements UserStorageProvider,
             // Keycloak may call addUser before first/last name attributes are set.
             // Insert non-null placeholders and rely on follow-up attribute updates.
             PreparedStatement st = c.prepareStatement(
-                    "insert into public.users (email, first_name, last_name, keycloak_id, created_timestamp) "
+                    "insert into users (email, first_name, last_name, keycloak_id, created_timestamp) "
                             + "values (?, ?, ?, ?::UUID, ?) "
                             + "returning keycloak_id, user_id, email, first_name, last_name, created_timestamp, super_user");
             st.setString(1, username);
@@ -303,7 +303,7 @@ public class CustomUserStorageProvider implements UserStorageProvider,
         try (Connection c = getConnection(this.model)) {
             // insert new user with ID into db
             PreparedStatement st = c.prepareStatement(
-                    "update public.users set email = ?, first_name = ?, last_name = ?, created_timestamp = ?, super_user = ?::bit where keycloak_id = ?::UUID",
+                    "update users set email = ?, first_name = ?, last_name = ?, created_timestamp = ?, super_user = ?::bit where keycloak_id = ?::UUID",
                     Statement.RETURN_GENERATED_KEYS);
             st.setString(1, user.getEmail());
             st.setString(2, user.getFirstName());
@@ -331,7 +331,7 @@ public class CustomUserStorageProvider implements UserStorageProvider,
         try (Connection c = getConnection(this.model)) {
             // remove user with ID from db
             PreparedStatement st = c.prepareStatement(
-                    "delete from public.users where keycloak_id = ?::UUID");
+                    "delete from users where keycloak_id = ?::UUID");
             st.setString(1, getUuidFromKeycloakId(user.getId()));
             log.debug("removeUser: st={}", st);
             int rowsAffected = st.executeUpdate();

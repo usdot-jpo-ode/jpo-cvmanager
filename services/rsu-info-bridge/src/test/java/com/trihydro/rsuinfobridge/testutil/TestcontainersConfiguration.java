@@ -28,7 +28,7 @@ public class TestcontainersConfiguration {
     public Flyway flyway(DataSource dataSource) {
         Flyway flyway = Flyway.configure()
                 .dataSource(dataSource)
-                .locations("classpath:db/migration")
+                .locations("classpath:db/migration", "classpath:db/sample-data")
                 .mixed(true)
                 .load();
         flyway.migrate();

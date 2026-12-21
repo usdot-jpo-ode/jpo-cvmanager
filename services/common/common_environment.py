@@ -43,4 +43,8 @@ PG_DB_HOST = get_env_var("PG_DB_HOST")
 PG_DB_USER = get_env_var("PG_DB_USER")
 PG_DB_PASS = get_env_var("PG_DB_PASS")
 PG_DB_NAME = get_env_var("PG_DB_NAME")
+PG_DB_SCHEMA = get_env_var("PG_DB_SCHEMA", "public")
+# Set PG_DB_SSL=true to connect to PostgreSQL over SSL. The server certificate is checked
+# against the CA certificates the container trusts.
+PG_DB_SSL = get_env_var("PG_DB_SSL", "false", warn=False).strip().lower() == "true"
 INSTANCE_CONNECTION_NAME = get_env_var("INSTANCE_CONNECTION_NAME", "").strip()

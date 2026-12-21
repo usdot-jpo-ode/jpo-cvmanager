@@ -14,6 +14,8 @@ requests==2.31.0
 pymongo==4.5.0
 sqlalchemy==2.0.21
 pg8000==1.30.2
+# pg8000 1.30.2 calls scramp.make_channel_binding over SSL, which scramp 1.5.0 removed.
+scramp==1.4.18
 python-dateutil==2.9.0
 flask==3.0.0
 flask_restful==0.3.10

@@ -12,7 +12,8 @@ resources/db/
     V1__baseline.sql   # Full current schema (all tables, indexes, sequences)
     V2__*.sql          # First post-baseline migration
     V{N}__*.sql        # Subsequent versioned migrations (sequential integers)
-    R__sample_data.sql # Dev seed data -- re-runs when checksum changes
+  sample-data/
+    R__sample_data.sql # Dev seed data -- re-runs when checksum changes. Docker Compose only; leave out with FLYWAY_LOCATIONS
   flyway.toml               # Shared Flyway configuration
   README.md                 # This file
 ```
@@ -61,6 +62,47 @@ The `flyway` service in `docker-compose.yml` runs automatically when you `docker
 The Flyway config sets `baselineOnMigrate = true` and `baselineVersion = 1`. On first run against a database that already has the schema but no Flyway metadata table,
 Flyway stamps V1 as applied without re-executing it, then applies any migrations with versions higher than 1. This is how existing non-production and production
 environments are adopted without a rebuild.
+
+## Upgrading an existing database to configurable schemas
+
+The change that added the `DB_SCHEMA` setting removed the hardcoded `public.` prefix from migrations V1–V5, so the tables can be created in any schema.
+With the default schema (`public`) the edited migrations do exactly what the old ones did, but the files changed, so the checksums Flyway stored when it first
+ran them no longer match. On a database that already ran these migrations, the `flyway` service fails with:
+
+```
+Migration checksum mismatch for migration version N
+```
+
+The API waits for Flyway to finish successfully, so it doesn't start either.
+
+Fix this once, after upgrading and before starting the stack, from the repository root with the deployment's `.env` in place:
+
+```bash
+resources/db/upgrade-configurable-schema.sh
+```
+
+The script:
+
+1. Runs `flyway info` and stops if a migration has failed before, because `repair` would delete that record.
+2. Runs `flyway validate`. If it passes, there's nothing to do. If it finds anything other than checksum mismatches on V1–V5, the script stops and shows Flyway's output.
+3. Stops if Flyway would load the dev sample data again (see below).
+4. Asks, then runs `flyway repair`, which updates the stored checksums in `flyway_schema_history`. It doesn't run any migration SQL or change your tables or data.
+5. Runs `flyway validate` again to confirm.
+
+Options: `--yes` skips the question (needed when there's no terminal), and `--dev` lets the sample data load again on a dev database.
+
+**Sample data:** the same change also edited the dev sample data (`R__sample_data.sql`, now in `resources/db/sample-data/`), and Flyway runs a changed
+sample data script again. If this database isn't a dev machine, the script stops and asks you to add `FLYWAY_LOCATIONS=filesystem:/flyway/sql` to `.env`,
+so Flyway leaves the sample data out. A database that loaded the sample data before still works: the `flyway` service ignores sample data that ran before
+but is no longer included.
+
+Things to know:
+
+- `.env` must point at the deployment's database and schema (`DB_HOST`, `DB_PORT`, `PG_DB_NAME`, `DB_SCHEMA`). Existing deployments that use `public` can leave `DB_SCHEMA` blank.
+- `repair` leaves no record that it ran. Use `docker compose run --rm flyway validate` to check a database later.
+- Don't change `DB_SCHEMA` on an existing deployment to move its tables. Flyway would see the new schema as empty and create a new, empty set of tables there.
+- The script covers Docker Compose only. On Kubernetes, run the Flyway Job in `resources/kubernetes/cv-manager-flyway.yaml` once with its command changed
+  from `["flyway", "migrate"]` to `["flyway", "repair"]`, then put it back. See `resources/kubernetes/README.md` for how to run the Job.
 
 ## outOfOrder
 

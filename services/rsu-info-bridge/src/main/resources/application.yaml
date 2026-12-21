@@ -9,6 +9,10 @@ spring:
     username: ${PG_DB_USER:postgres}
     password: ${PG_DB_PASS:postgres}
     driver-class-name: org.postgresql.Driver
+    hikari:
+      # Set the schema with SQL after connecting. currentSchema in the URL is sent as a startup parameter,
+      # which connection poolers such as PgBouncer reject. public stays in the path for PostGIS.
+      connection-init-sql: 'SET search_path TO "${PG_DB_SCHEMA:public}", public'
   jpa:
     hibernate:
       ddl-auto: none

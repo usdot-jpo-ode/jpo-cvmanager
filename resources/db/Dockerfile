@@ -6,7 +6,7 @@ RUN addgroup -S flyway && adduser -S -G flyway flyway \
     && chown -R flyway:flyway /flyway
 
 # Copy only versioned migrations (V prefix).
-# R__sample_data.sql is intentionally excluded — it is dev-only seed data.
+# The dev sample data (resources/db/sample-data/R__sample_data.sql) is not included.
 COPY migration/V*.sql /flyway/sql/
 COPY flyway.toml /flyway/conf/flyway.toml
 
